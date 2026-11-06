@@ -23,6 +23,9 @@ function App() {
 
   const [approvalLoading, setApprovalLoading] = useState(false);
 
+  // Stores a sensitive action that is waiting for human approval.
+  const [pendingApproval, setPendingApproval] = useState(null);
+
   // Load the previous conversation from MongoDB when the app starts.
   useEffect(() => {
     async function loadConversation() {
@@ -35,6 +38,9 @@ function App() {
         // actually contains a previous conversation.
         if (data.messages?.length > 0) {
           setMessages(data.messages);
+        }
+        if (data.pendingApproval) {
+          setPendingApproval(data.pendingApproval);
         }
       } catch (error) {
         console.error("Failed to load conversation:", error);
@@ -50,9 +56,6 @@ function App() {
   // Prevents the user from sending another message
   // while the agent is processing the current one.
   const [loading, setLoading] = useState(false);
-
-  // Stores a sensitive action that is waiting for human approval.
-  const [pendingApproval, setPendingApproval] = useState(null);
 
   async function handleSend() {
     // Ignore empty messages or messages sent while waiting
@@ -96,6 +99,14 @@ function App() {
       });
 
       const data = await response.json();
+
+      if (!response.ok) {
+        setMessages((currentMessages) => [
+          ...currentMessages,
+          { role: "assistant", content: data.error || "The request failed." },
+        ]);
+        return;
+      }
 
       // If the agent wants to perform a sensitive action,
       // keep the action details in React state so the UI
@@ -150,11 +161,11 @@ function App() {
   // The server retrieves the pending action from MongoDB,
   // executes it, and returns the result.
   async function handleApproval() {
-    setApprovalLoading(true);
     if (!pendingApproval || loading) {
       return;
     }
 
+    setApprovalLoading(true);
     setLoading(true);
 
     try {
@@ -171,6 +182,14 @@ function App() {
       });
 
       const data = await response.json();
+
+      if (!response.ok) {
+        setMessages((currentMessages) => [
+          ...currentMessages,
+          { role: "assistant", content: data.error || "Approval failed." },
+        ]);
+        return;
+      }
 
       // The approval request has now been handled,
       // so remove the approval card from the UI.
@@ -219,6 +238,14 @@ function App() {
       });
 
       const data = await response.json();
+
+      if (!response.ok) {
+        setMessages((currentMessages) => [
+          ...currentMessages,
+          { role: "assistant", content: data.error || "Rejection failed." },
+        ]);
+        return;
+      }
 
       // Remove the approval card from the UI.
       setPendingApproval(null);

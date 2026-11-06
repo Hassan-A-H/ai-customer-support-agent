@@ -31,80 +31,30 @@ const testCases = [
   },
 ];
 
-// Counters used to measure retrieval performance.
-let top1Correct = 0;
-let topKCorrect = 0;
+const resultsByQuery = [];
 
 for (const testCase of testCases) {
-  console.log("\n================================");
-  console.log("Query:", testCase.query);
-  console.log("Expected:", testCase.expected);
-
-  // Ask our RAG system to retrieve the most relevant policies.
   const results = await retrieveRelevantPolicies(testCase.query);
 
-  // Display the retrieved policies and their similarity scores.
-  for (const [index, result] of results.entries()) {
-    console.log(
-      `${index + 1}. ${result.policyId} (${result.score.toFixed(3)})`,
-    );
-
-    for (const chunk of result.chunks) {
-      console.log(`   - ${chunk.id} (${chunk.similarity.toFixed(3)})`);
-    }
-  }
-
-  // Handle queries where we expect no relevant policy.
-  if (!testCase.expected) {
-    if (results.length === 0) {
-      console.log("✅ Correctly returned no relevant documents");
-    } else {
-      console.log("❌ Returned documents for an unrelated query");
-    }
-
-    // Move to the next test case.
-    continue;
-  }
-
-  // Check whether the first retrieved document is the expected one.
   const topResult = results[0];
-
-  if (topResult?.policyId === testCase.expected) {
-    top1Correct++;
-    console.log("✅ Top-1 correct");
-  } else {
-    console.log("❌ Top-1 incorrect");
-  }
-
-  // Check whether the expected document appears anywhere
-  // in the retrieved results.
-  //
-  // This is important because our RAG system retrieves multiple
-  // documents and sends them to the LLM.
-  const foundInTopK = results.some(
-    (result) => result.policyId === testCase.expected,
-  );
-
-  if (foundInTopK) {
-    topKCorrect++;
-    console.log("✅ Correct document found in retrieved results");
-  } else {
-    console.log("❌ Correct document was not retrieved");
-  }
+  resultsByQuery.push({
+    query: testCase.query,
+    expected: testCase.expected,
+    retrieved: results.map((result) => ({ policyId: result.policyId, score: result.score })),
+    top1Correct: testCase.expected === null ? null : topResult?.policyId === testCase.expected,
+    recallAt2: testCase.expected === null ? null : results.some((result) => result.policyId === testCase.expected),
+    correctlyAbstained: testCase.expected === null ? results.length === 0 : null,
+  });
 }
 
-// The unrelated test case does not count toward retrieval accuracy.
-const relevantTestCases = testCases.filter(
-  (testCase) => testCase.expected !== null,
-);
+const relevant = resultsByQuery.filter((result) => result.expected !== null);
+const unrelated = resultsByQuery.filter((result) => result.expected === null);
+const summary = {
+  cases: resultsByQuery.length,
+  top1Accuracy: `${relevant.filter((result) => result.top1Correct).length}/${relevant.length}`,
+  recallAt2: `${relevant.filter((result) => result.recallAt2).length}/${relevant.length}`,
+  abstentionAccuracy: `${unrelated.filter((result) => result.correctlyAbstained).length}/${unrelated.length}`,
+  results: resultsByQuery,
+};
 
-console.log("\n================================");
-console.log("Evaluation Summary");
-
-// Top-1 accuracy measures how often the correct document
-// was ranked as the #1 result.
-console.log(`Top-1 accuracy: ${top1Correct}/${relevantTestCases.length}`);
-
-// Top-K recall measures how often the correct document
-// appeared anywhere in the retrieved results.
-console.log(`Top-K recall: ${topKCorrect}/${relevantTestCases.length}`);
+console.log(JSON.stringify(summary, null, 2));

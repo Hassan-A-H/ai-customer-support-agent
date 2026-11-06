@@ -4,6 +4,8 @@ An AI-powered customer support agent for small online shops, built with Node.js,
 
 This project is mainly a learning project for understanding how AI agents work internally and how an LLM can safely interact with application tools and business data, rather than relying completely on an agent framework.
 
+The repository contains an implementation of the workflows described below. Live LLM, MongoDB, browser, and approval flows still depend on local services and provider credentials; see [Current Limitations](#current-limitations) and run the checks before treating them as demo-verified.
+
 ## Project Goal
 
 The goal is to build an AI agent that can help customers of a small online shop with tasks such as:
@@ -259,8 +261,10 @@ should not automatically produce a shipping or return policy simply because one 
 The project contains a small evaluation script:
 
 ```bash
-node rag/evaluateRetrieval.js
+npm run eval:rag
 ```
+
+Run `node rag/indexDocuments.js` first and configure `GEMINI_API_KEY`. The six-case report includes top-1 accuracy, recall@2, and abstention accuracy. It calls the configured embedding API, so provider usage may incur cost. `npm test` is the offline, credential-free regression suite; it does not call an LLM.
 
 The evaluation currently tests questions about:
 
@@ -271,14 +275,7 @@ The evaluation currently tests questions about:
 - Cancellation
 - Unrelated questions
 
-The current evaluation achieved:
-
-```text
-Top-1 accuracy: 5/5
-Top-K recall:   5/5
-```
-
-The evaluation is intentionally small at this stage and can be expanded as the system becomes more realistic.
+The evaluation is intentionally small. No measured live RAG score is recorded for this checkout because the generated embedding file and provider credentials are not present. Avoid treating scores from earlier runs as a verified baseline.
 
 ## LLM Provider Fallback
 
@@ -306,18 +303,25 @@ Groq
 
 The actual provider used depends on API-key configuration and provider availability.
 
+Provider responses are converted to the agent's common chat-completion format. Transient errors and timeouts receive one retry before trying the next configured provider. The timeout can be changed with `LLM_PROVIDER_TIMEOUT_MS` (default: 30 seconds). The backend writes structured request, provider, and tool timing events to its console without logging customer prompts or tool arguments. Token usage is included when returned by a provider; currency cost is not estimated.
+
+Repeated identical RAG questions reuse one of up to 100 recent query embeddings in backend memory. In the offline cache test, six query requests with repeated questions needed four embedding computations; this is a deterministic call-count check, not a live latency benchmark.
+
 ## Backend API
 
 The backend is implemented using Express.
 
-The main API endpoints include:
+The Express API endpoints are:
 
 ```text
-GET  /api/conversation/:sessionId
-POST /api/chat
-POST /api/approval
-POST /api/approval/reject
+GET  /health
+GET  /conversation/:sessionId
+POST /chat
+POST /approval
+POST /approval/reject
 ```
+
+The Vite development server proxies browser requests under `/api` to these Express routes and removes the `/api` prefix.
 
 The server is responsible for:
 
@@ -484,6 +488,7 @@ The project supports API keys for the configured providers, including:
 OPENROUTER_API_KEY=your_openrouter_api_key_here
 GEMINI_API_KEY=your_gemini_api_key_here
 GROQ_API_KEY=your_groq_api_key_here
+LLM_PROVIDER_TIMEOUT_MS=30000
 ```
 
 Do not commit the `.env` file to Git.
@@ -691,11 +696,14 @@ Current limitations include:
 - The application is not production deployed
 - There is no authentication system
 - There is no role-based access control
+- The application-level approval gate is covered by offline tests, but the API does not authenticate who may approve a pending action
 - The RAG evaluation dataset is small
-- Embeddings are generated locally rather than using a production vector database
+- Embedding vectors are generated through Gemini and stored in a local JSON index rather than a production vector database
 - The human approval system is designed for the current prototype rather than a full enterprise approval system
 - Provider availability depends on external APIs and API keys
-- Production observability and monitoring are limited
+- Request, provider, and tool timings are logged locally; there is no retained trace dashboard or production monitoring service
+- Offline tests cover response normalization, retry/fallback/timeout behavior, sensitive-action gating, malformed/unknown tools, embedding-cache behavior, and cosine similarity; full browser, MongoDB, and live-provider workflows have not been verified against live services in this repository checkout
+- Promptfoo and Langfuse are not installed: the existing Node test runner and structured logs provide these first measurement steps without adding a separate runtime or service
 
 ## Future Improvements
 
@@ -707,12 +715,13 @@ Possible future improvements include:
 4. Vector database for larger knowledge bases
 5. Larger RAG evaluation datasets
 6. Automated end-to-end testing
-7. Agent tracing and observability
-8. Production deployment
-9. Better analytics and business-impact measurement
-10. Integration with real e-commerce platforms
-11. Additional approval workflows
-12. More advanced customer and sales workflows
+7. Authenticated approval and role-based permissions
+8. Agent tracing dashboard if local logs are insufficient
+9. Production deployment
+10. Better analytics and business-impact measurement
+11. Integration with real e-commerce platforms
+12. Additional approval workflows
+13. More advanced customer and sales workflows
 
 ## Learning Objectives
 

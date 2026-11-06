@@ -318,7 +318,7 @@ function detectCancellationRequest(userInput) {
   };
 }
 
-export async function runAgent(userInput, messages = [systemMessage]) {
+export async function runAgent(userInput, messages = [systemMessage], options = {}) {
   // Detect explicit cancellation requests before asking the LLM
   // to decide how to handle them.
   const cancellationRequest = detectCancellationRequest(userInput);
@@ -381,7 +381,11 @@ export async function runAgent(userInput, messages = [systemMessage]) {
       };
     }
 
-    const response = await generateWithFallback(messages, tools);
+    const generate = options.generateWithFallback ?? generateWithFallback;
+    const response = await generate(messages, tools, {
+      ...options.providerOptions,
+      onEvent: options.onEvent ?? options.providerOptions?.onEvent,
+    });
 
     const assistantMessage = response.choices[0].message;
 
@@ -398,10 +402,15 @@ export async function runAgent(userInput, messages = [systemMessage]) {
     for (const toolCall of assistantMessage.tool_calls) {
       const toolName = toolCall.function.name;
 
-      const arguments_ =
-        typeof toolCall.function.arguments === "string"
+      let arguments_;
+      try {
+        arguments_ = typeof toolCall.function.arguments === "string"
           ? JSON.parse(toolCall.function.arguments)
           : toolCall.function.arguments;
+      } catch {
+        messages.push({ role: "tool", tool_call_id: toolCall.id, content: "Error: Tool arguments were not valid JSON." });
+        continue;
+      }
 
       const toolEntry = toolRegistry[toolName];
 
@@ -415,6 +424,7 @@ export async function runAgent(userInput, messages = [systemMessage]) {
         continue;
       }
 
+      const toolStartedAt = Date.now();
       try {
         let result;
 
@@ -429,7 +439,9 @@ export async function runAgent(userInput, messages = [systemMessage]) {
           };
         }
 
+        options.onEvent?.({ type: "tool_start", tool: toolName });
         result = await toolEntry.execute(arguments_);
+        options.onEvent?.({ type: "tool_success", tool: toolName, durationMs: Date.now() - toolStartedAt });
 
         messages.push({
           role: "tool",
@@ -466,6 +478,7 @@ export async function runAgent(userInput, messages = [systemMessage]) {
           };
         }
       } catch (error) {
+        options.onEvent?.({ type: "tool_failure", tool: toolName, durationMs: Date.now() - toolStartedAt });
         messages.push({
           role: "tool",
           tool_call_id: toolCall.id,

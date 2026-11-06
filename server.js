@@ -1,4 +1,5 @@
 import express from "express";
+import { randomUUID } from "node:crypto";
 import { runAgent, resumeApprovedAction } from "./agent.js";
 import {
   getConversation,
@@ -45,6 +46,12 @@ app.get("/conversation/:sessionId", async (req, res) => {
 
     res.json({
       messages,
+      pendingApproval: conversation?.pendingApproval
+        ? {
+            action: conversation.pendingApproval.action,
+            arguments: conversation.pendingApproval.arguments,
+          }
+        : null,
     });
   } catch (error) {
     console.error("Failed to load conversation:", error);
@@ -56,12 +63,22 @@ app.get("/conversation/:sessionId", async (req, res) => {
 });
 
 app.post("/chat", async (req, res) => {
-  try {
-    const { sessionId, message } = req.body;
+  const requestId = randomUUID();
+  const startedAt = Date.now();
+  const trace = (event) => console.log(JSON.stringify({ requestId, at: new Date().toISOString(), ...event }));
+  trace({ type: "request_start", route: "/chat" });
 
-    if (!sessionId || !message) {
+  try {
+    const { sessionId, message } = req.body ?? {};
+
+    if (
+      typeof sessionId !== "string" ||
+      sessionId.length > 128 ||
+      typeof message !== "string" ||
+      !message.trim()
+    ) {
       return res.status(400).json({
-        error: "sessionId and message are required.",
+        error: "A valid sessionId and non-empty message are required.",
       });
     }
 
@@ -69,10 +86,16 @@ app.post("/chat", async (req, res) => {
     // If this is a new session, there will be no stored conversation.
     const conversation = await getConversation(sessionId);
 
+    if (conversation?.pendingApproval) {
+      return res.status(409).json({
+        error: "Resolve the pending approval before sending another message.",
+      });
+    }
+
     const messages = conversation?.messages;
 
     // Run the agent using the stored conversation history.
-    const result = await runAgent(message, messages);
+    const result = await runAgent(message, messages, { onEvent: trace });
 
     // Save the updated conversation back to MongoDB.
     if (result.messages) {
@@ -103,8 +126,9 @@ app.post("/chat", async (req, res) => {
       arguments: result.arguments ?? null,
       toolCallId: result.toolCallId ?? null,
     });
+    trace({ type: "request_success", durationMs: Date.now() - startedAt, success: result.success, requiresApproval: Boolean(result.requiresApproval) });
   } catch (error) {
-    console.error("Agent error:", error);
+    trace({ type: "request_failure", durationMs: Date.now() - startedAt, errorName: error.name });
 
     res.status(500).json({
       error: "The agent failed to process the request.",
@@ -115,9 +139,13 @@ app.post("/chat", async (req, res) => {
 // Resume an agent action after the human explicitly approves it.
 app.post("/approval", async (req, res) => {
   try {
-    const { sessionId } = req.body;
+    const { sessionId } = req.body ?? {};
 
-    if (!sessionId) {
+    if (
+      typeof sessionId !== "string" ||
+      !sessionId.trim() ||
+      sessionId.length > 128
+    ) {
       return res.status(400).json({
         error: "Session ID is required.",
       });
@@ -179,9 +207,13 @@ app.post("/approval", async (req, res) => {
 // approval from the server-side conversation state.
 app.post("/approval/reject", async (req, res) => {
   try {
-    const { sessionId } = req.body;
+    const { sessionId } = req.body ?? {};
 
-    if (!sessionId) {
+    if (
+      typeof sessionId !== "string" ||
+      !sessionId.trim() ||
+      sessionId.length > 128
+    ) {
       return res.status(400).json({
         error: "Session ID is required.",
       });
