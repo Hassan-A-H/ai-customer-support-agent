@@ -3,6 +3,7 @@
 ShopAssist AI helps customers check orders, find products and understand store policies. When a customer asks to cancel an order, the app pauses for human approval before it can change the order.
 
 [![Release v1.0.0](https://img.shields.io/badge/release-v1.0.0-1557b0)](https://github.com/Hassan-A-H/ai-customer-support-agent/releases/tag/v1.0.0)
+[![CI](https://github.com/Hassan-A-H/ai-customer-support-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Hassan-A-H/ai-customer-support-agent/actions/workflows/ci.yml)
 ![React](https://img.shields.io/badge/React-202938?logo=react)
 ![Node.js](https://img.shields.io/badge/Node.js-26532b?logo=nodedotjs&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-303541?logo=express&logoColor=white)
@@ -165,7 +166,17 @@ The live evaluation requires `GEMINI_API_KEY` and a [generated policy index](#ge
 npm run eval:rag
 ```
 
-The [six-case evaluation](rag/evaluateRetrieval.js) covers returns, damaged items, refunds, shipping, cancellations and an unrelated question. It reports top-1 accuracy, recall@2 and abstention accuracy. No live score is published as a baseline.
+On 16 December 2026, the [six-case evaluation](rag/evaluateRetrieval.js) tested the retriever on returns, damaged items, refunds, shipping, cancellations and one unrelated weather question.
+
+| Metric | Result | What it measures |
+| --- | ---: | --- |
+| Top-1 accuracy | 5/5 | The expected policy ranked first. |
+| Recall@2 | 5/5 | The expected policy appeared in the first two results. |
+| Abstention accuracy | 1/1 | The retriever returned no policy for the weather question. |
+
+[View the queries, retrieved policies and scores](docs/evaluations/rag-2026-12-16.json) · [Tested commit](https://github.com/Hassan-A-H/ai-customer-support-agent/commit/8eede365725aad42dea6f01756cb5ecfac068e99)
+
+The run used `gemini-embedding-2` for query embeddings, nine indexed policy passages, a cosine similarity threshold of `0.6` and up to two policies per query. These results cover retrieval on six fixed examples. Answer quality and performance on unseen customer questions remain unmeasured.
 
 ## LLM Provider Fallback
 

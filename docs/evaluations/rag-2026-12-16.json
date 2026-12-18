@@ -1,0 +1,101 @@
+{
+  "cases": 6,
+  "top1Accuracy": "5/5",
+  "recallAt2": "5/5",
+  "abstentionAccuracy": "1/1",
+  "results": [
+    {
+      "query": "How many days do I have to return a product?",
+      "expected": "return_policy",
+      "retrieved": [
+        {
+          "policyId": "return_policy",
+          "score": 0.8124920472773483
+        },
+        {
+          "policyId": "refund_policy",
+          "score": 0.7264474776160483
+        }
+      ],
+      "top1Correct": true,
+      "recallAt2": true,
+      "correctlyAbstained": null
+    },
+    {
+      "query": "My product arrived damaged. Do I have to pay for return shipping?",
+      "expected": "return_policy",
+      "retrieved": [
+        {
+          "policyId": "return_policy",
+          "score": 0.7903697536533438
+        },
+        {
+          "policyId": "refund_policy",
+          "score": 0.6790953110284796
+        }
+      ],
+      "top1Correct": true,
+      "recallAt2": true,
+      "correctlyAbstained": null
+    },
+    {
+      "query": "How long does it take to get my money back?",
+      "expected": "refund_policy",
+      "retrieved": [
+        {
+          "policyId": "refund_policy",
+          "score": 0.764371989031381
+        },
+        {
+          "policyId": "return_policy",
+          "score": 0.7108505490949114
+        }
+      ],
+      "top1Correct": true,
+      "recallAt2": true,
+      "correctlyAbstained": null
+    },
+    {
+      "query": "How long does shipping usually take?",
+      "expected": "shipping_policy",
+      "retrieved": [
+        {
+          "policyId": "shipping_policy",
+          "score": 0.8206747726289274
+        },
+        {
+          "policyId": "cancellation_policy",
+          "score": 0.6567653985794498
+        }
+      ],
+      "top1Correct": true,
+      "recallAt2": true,
+      "correctlyAbstained": null
+    },
+    {
+      "query": "Can I cancel my order while it is being processed?",
+      "expected": "cancellation_policy",
+      "retrieved": [
+        {
+          "policyId": "cancellation_policy",
+          "score": 0.8869703145847457
+        },
+        {
+          "policyId": "shipping_policy",
+          "score": 0.7036327961068511
+        }
+      ],
+      "top1Correct": true,
+      "recallAt2": true,
+      "correctlyAbstained": null
+    },
+    {
+      "query": "What is the weather like today?",
+      "expected": null,
+      "retrieved": [],
+      "top1Correct": null,
+      "recallAt2": null,
+      "correctlyAbstained": true
+    }
+  ]
+}
