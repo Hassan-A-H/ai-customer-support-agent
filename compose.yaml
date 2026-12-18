@@ -1,0 +1,29 @@
+# Whole ShopAssist stack with one command: docker compose up --build
+services:
+  mongo:
+    image: mongo:7
+    volumes:
+      - mongo-data:/data/db
+
+  backend:
+    build: .
+    environment:
+      PORT: 3000
+      # Inside Compose, services reach each other by service name.
+      MONGODB_URI: mongodb://mongo:27017
+    env_file:
+      - .env
+    ports:
+      - "3000:3000"
+    depends_on:
+      - mongo
+
+  frontend:
+    build: ./client
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+
+volumes:
+  mongo-data:

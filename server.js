@@ -65,7 +65,10 @@ app.get("/conversation/:sessionId", async (req, res) => {
 app.post("/chat", async (req, res) => {
   const requestId = randomUUID();
   const startedAt = Date.now();
-  const trace = (event) => console.log(JSON.stringify({ requestId, at: new Date().toISOString(), ...event }));
+  const trace = (event) =>
+    console.log(
+      JSON.stringify({ requestId, at: new Date().toISOString(), ...event }),
+    );
   trace({ type: "request_start", route: "/chat" });
 
   try {
@@ -126,9 +129,18 @@ app.post("/chat", async (req, res) => {
       arguments: result.arguments ?? null,
       toolCallId: result.toolCallId ?? null,
     });
-    trace({ type: "request_success", durationMs: Date.now() - startedAt, success: result.success, requiresApproval: Boolean(result.requiresApproval) });
+    trace({
+      type: "request_success",
+      durationMs: Date.now() - startedAt,
+      success: result.success,
+      requiresApproval: Boolean(result.requiresApproval),
+    });
   } catch (error) {
-    trace({ type: "request_failure", durationMs: Date.now() - startedAt, errorName: error.name });
+    trace({
+      type: "request_failure",
+      durationMs: Date.now() - startedAt,
+      errorName: error.name,
+    });
 
     res.status(500).json({
       error: "The agent failed to process the request.",
@@ -244,7 +256,7 @@ app.post("/approval/reject", async (req, res) => {
   }
 });
 
-const PORT = 3000;
+const PORT = process.env.PORT ?? 3000;
 
 app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
