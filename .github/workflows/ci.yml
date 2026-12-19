@@ -27,7 +27,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version: "24"
           cache: npm
           cache-dependency-path: |
             package-lock.json
@@ -81,6 +81,8 @@ jobs:
           tags: |
             ghcr.io/hassan-a-h/shopassist-backend:latest
             ghcr.io/hassan-a-h/shopassist-backend:${{ github.sha }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
 
       - name: Build and push frontend image
         uses: docker/build-push-action@v6
@@ -109,12 +111,14 @@ jobs:
       - name: Verify backend health
         run: |
           for i in $(seq 1 30); do
-            if curl -fsS https://shopassist-backend-uaod.onrender.com/health; then
-              echo "Backend healthy."
+            body=$(curl -fsS https://shopassist-backend-uaod.onrender.com/health || true)
+            echo "$body"
+            if echo "$body" | grep -q '"version":"${{ github.sha }}"'; then
+              echo "New version is live."
               exit 0
             fi
-            echo "Waiting for backend... ($i/30)"
+            echo "Waiting for new version... ($i/30)"
             sleep 10
           done
-          echo "Backend did not become healthy in time."
+          echo "New version did not become live in time."
           exit 1

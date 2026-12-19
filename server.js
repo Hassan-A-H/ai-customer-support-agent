@@ -16,6 +16,7 @@ app.get("/health", (req, res) => {
   res.json({
     status: "ok",
     message: "AI Agent API is running",
+    version: process.env.GIT_SHA ?? "dev",
   });
 });
 
