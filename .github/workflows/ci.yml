@@ -33,7 +33,6 @@ jobs:
             package-lock.json
             client/package-lock.json
 
-      # The React app currently imports react-markdown from the root install.
       - name: Install root dependencies
         run: npm ci
 
@@ -48,3 +47,46 @@ jobs:
 
       - name: Build frontend
         run: npm --prefix client run build
+
+  # CD Step 2: only after checks pass, and only on pushes to main
+  # (never on pull requests), build both images and publish them to
+  # GitHub Container Registry (GHCR), tagged with the commit SHA.
+  publish:
+    name: Build and publish Docker images
+    needs: checks
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/hassan-a-h/shopassist-backend:latest
+            ghcr.io/hassan-a-h/shopassist-backend:${{ github.sha }}
+
+      - name: Build and push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./client
+          push: true
+          tags: |
+            ghcr.io/hassan-a-h/shopassist-frontend:latest
+            ghcr.io/hassan-a-h/shopassist-frontend:${{ github.sha }}
