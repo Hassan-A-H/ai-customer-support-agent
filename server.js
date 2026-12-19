@@ -48,6 +48,14 @@ app.get("/health", (req, res) => {
   });
 });
 
+app.get("/", (req, res) => {
+  res.json({
+    service: "ShopAssist AI API",
+    health: "/health",
+    version: process.env.GIT_SHA ?? "dev",
+  });
+});
+
 // Load the conversation history for a session.
 // The React frontend uses this when the page is opened or refreshed.
 app.get("/conversation/:sessionId", async (req, res) => {
