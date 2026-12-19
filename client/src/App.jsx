@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import "./App.css";
 
 function App() {
@@ -281,7 +282,9 @@ function App() {
             <strong>{message.role === "user" ? "You" : "Agent"}</strong>
 
             <div className="message-content">
-              <ReactMarkdown>{message.content}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {message.content}
+              </ReactMarkdown>{" "}
             </div>
           </div>
         ))}
