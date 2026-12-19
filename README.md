@@ -487,7 +487,7 @@ Use synthetic data for demonstrations. Review the [approval flow](#human-approva
 ## Current Limitations
 
 - This public demo runs on free-tier hosting with sample data. It has no authentication or role-based access control, so the API cannot verify who approves a pending action. Each IP address can send 20 chat requests and 30 approval or rejection requests per 15 minutes.
-- The Docker image runs as a non-root user. Ticket creation and order cancellation can fail if the sample JSON files are read-only for that user. Changes to these files do not survive container replacement.
+- The backend runs as the non-root `node` user. Only `data/tickets.json` and `data/orders.json` are writable among the sample files. The image build checks these permissions. New tickets and order changes are lost when the container is replaced.
 - The retrieval evaluation covers only six questions.
 - Live chat depends on provider availability and valid credentials. A running MongoDB instance is required for the web app.
 - Render captures backend logs and GitHub Actions records build and deployment logs. There is no retained trace dashboard or production monitoring service.
