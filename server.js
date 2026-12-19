@@ -1,4 +1,5 @@
 import express from "express";
+import { rateLimit } from "express-rate-limit";
 import { randomUUID } from "node:crypto";
 import { runAgent, resumeApprovedAction } from "./agent.js";
 import {
@@ -10,7 +11,34 @@ import {
 
 const app = express();
 
-app.use(express.json());
+// Render sits in front of the app as one proxy hop. Without this,
+// every visitor looks like the same IP and shares one limit.
+// Only trust it on Render — locally there is no proxy to trust.
+if (process.env.RENDER) {
+  app.set("trust proxy", 1);
+}
+
+const chatLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: "Too many messages. Please wait a few minutes and try again.",
+  },
+});
+
+const approvalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: "Too many requests. Please wait a few minutes and try again.",
+  },
+});
+
+app.use(express.json({ limit: "16kb" }));
 
 app.get("/health", (req, res) => {
   res.json({
@@ -63,7 +91,7 @@ app.get("/conversation/:sessionId", async (req, res) => {
   }
 });
 
-app.post("/chat", async (req, res) => {
+app.post("/chat", chatLimiter, async (req, res) => {
   const requestId = randomUUID();
   const startedAt = Date.now();
   const trace = (event) =>
@@ -79,6 +107,7 @@ app.post("/chat", async (req, res) => {
       typeof sessionId !== "string" ||
       sessionId.length > 128 ||
       typeof message !== "string" ||
+      message.length > 2000 ||
       !message.trim()
     ) {
       return res.status(400).json({
@@ -150,7 +179,7 @@ app.post("/chat", async (req, res) => {
 });
 
 // Resume an agent action after the human explicitly approves it.
-app.post("/approval", async (req, res) => {
+app.post("/approval", approvalLimiter, async (req, res) => {
   try {
     const { sessionId } = req.body ?? {};
 
@@ -218,7 +247,7 @@ app.post("/approval", async (req, res) => {
 //
 // The action is not executed. We simply remove the pending
 // approval from the server-side conversation state.
-app.post("/approval/reject", async (req, res) => {
+app.post("/approval/reject", approvalLimiter, async (req, res) => {
   try {
     const { sessionId } = req.body ?? {};
 
