@@ -3,18 +3,18 @@
 ShopAssist AI helps customers check orders, find products and understand store policies. When a customer asks to cancel an order, the app pauses for human approval before it can change the order.
 
 [![Release v1.0.0](https://img.shields.io/badge/release-v1.0.0-1557b0)](https://github.com/Hassan-A-H/ai-customer-support-agent/releases/tag/v1.0.0)
-[![CI](https://github.com/Hassan-A-H/ai-customer-support-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Hassan-A-H/ai-customer-support-agent/actions/workflows/ci.yml)
+[![CI/CD](https://github.com/Hassan-A-H/ai-customer-support-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Hassan-A-H/ai-customer-support-agent/actions/workflows/ci.yml)
 ![React](https://img.shields.io/badge/React-202938?logo=react)
 ![Node.js](https://img.shields.io/badge/Node.js-26532b?logo=nodedotjs&logoColor=white)
 ![Express](https://img.shields.io/badge/Express-303541?logo=express&logoColor=white)
 ![MongoDB](https://img.shields.io/badge/MongoDB-00684a?logo=mongodb&logoColor=white)
 
-**Quick links** · [Demo](#demo) · [Setup](#setup) · [Backend](#start-the-backend) · [Frontend](#start-the-react-frontend) · [Architecture](#architecture) · [API](#backend-api) · [Tests](#tests) · [Limitations](#current-limitations)
+**Quick links** · [Demo](#demo) · [Deployment](#deployment) · [Setup](#setup) · [Backend](#start-the-backend) · [Frontend](#start-the-react-frontend) · [Architecture](#architecture) · [API](#backend-api) · [Tests](#tests) · [Limitations](#current-limitations)
 
 <details>
 <summary><strong>Full table of contents</strong></summary>
 
-- **Overview** — [Demo](#demo) · [Project Goal](#project-goal) · [Architecture](#architecture) · [Agent Loop](#agent-loop)
+- **Overview** — [Demo](#demo) · [Deployment](#deployment) · [Project Goal](#project-goal) · [Architecture](#architecture) · [Agent Loop](#agent-loop)
 - **Shop operations** — [Tools](#tools) · [Customer Information](#customer-information) · [Order Information](#order-information) · [Product Search](#product-search) · [Policy Search](#policy-search) · [Support Tickets](#support-tickets) · [Order Cancellation](#order-cancellation)
 - **Sessions and approvals** — [Human Approval](#human-approval) · [Conversation State](#conversation-state)
 - **Policy retrieval** — [Retrieval-Augmented Generation](#retrieval-augmented-generation) · [Embeddings](#embeddings) · [Cosine Similarity](#cosine-similarity) · [Relevance Threshold](#relevance-threshold)
@@ -30,7 +30,9 @@ ShopAssist AI helps customers check orders, find products and understand store p
 
 ## Demo
 
-**[Download the 57-second demo (MP4, 4.35 MB)](https://github.com/Hassan-A-H/ai-customer-support-agent/releases/download/v1.0.0/ShopAssist-AI-Demo.mp4)** · [Release notes](https://github.com/Hassan-A-H/ai-customer-support-agent/releases/tag/v1.0.0) · [Try the example prompts](#example-demo-scenarios)
+**[▶ Try the live demo](https://shopassist-8d1l.onrender.com)** · [Download the 57-second demo (MP4, 4.35 MB)](https://github.com/Hassan-A-H/ai-customer-support-agent/releases/download/v1.0.0/ShopAssist-AI-Demo.mp4) · [Release notes](https://github.com/Hassan-A-H/ai-customer-support-agent/releases/tag/v1.0.0) · [Try the example prompts](#example-demo-scenarios)
+
+The first response can take about a minute while the free Render backend wakes up. The demo uses sample shop data and limits requests per IP address. Please use fictional details only.
 
 The recording follows one customer from a return question to an order lookup and a cancellation request. Selecting **Reject** leaves the order unchanged. Select a screenshot to enlarge it.
 
@@ -38,6 +40,20 @@ The recording follows one customer from a return question to an order lookup and
 | --- | --- | --- |
 | [![Return window, packaging requirements and shipping costs for a keyboard](docs/screenshots/01-policy-answer.png)](docs/screenshots/01-policy-answer.png) | [![Order O1001 with shipping status, price and estimated delivery date](docs/screenshots/02-order-lookup.png)](docs/screenshots/02-order-lookup.png) | [![Approval card for order O1001 with Approve and Reject buttons](docs/screenshots/03-cancellation-approval.png)](docs/screenshots/03-cancellation-approval.png) |
 | The agent retrieves the return policy and explains who pays for shipping. | The agent looks up order `O1001` and distinguishes an estimate from a confirmed delivery date. | The server holds the request until someone approves or rejects it. |
+
+## Deployment
+
+For the live demo, Render builds the React frontend from `client/` as a static site and forwards `/api/*` requests to the Express backend. MongoDB Atlas stores conversations and pending approvals.
+
+[GitHub Actions](.github/workflows/ci.yml) runs backend tests, frontend lint and a frontend build on pull requests and pushes to `main`. Only a push to `main` that passes these checks can publish and deploy.
+
+1. **Publish.** GitHub Actions pushes the backend and frontend Docker images to GitHub Container Registry with both `latest` and commit SHA tags.
+2. **Deploy.** GitHub Actions triggers a Render deploy of the backend image tagged with that commit SHA.
+3. **Verify.** The deploy job polls [`/health`](https://shopassist-backend-uaod.onrender.com/health) until `version` matches the pushed SHA. This confirms which backend is live. Frontend behavior and model responses need separate checks.
+
+To roll back the backend, redeploy the image tagged with the previous working commit SHA.
+
+For a local demo, [create the `.env` file](#4-create-the-environment-file) with your provider keys, then run `docker compose up --build` from the repository root. Open [localhost:8080](http://localhost:8080). Compose runs nginx, the Express backend and MongoDB.
 
 ## Project Goal
 
@@ -60,7 +76,7 @@ flowchart TD
 
 | Layer | Responsibility |
 | --- | --- |
-| React and Vite | Display the conversation and approval card, then send requests through the development proxy. |
+| React and Vite | Display the conversation and approval card, then send requests through `/api/`. |
 | Express | Route messages, load session state and handle approval decisions in [server.js](server.js). |
 | Node.js agent | Handle model responses, dispatch registered tools and pause cancellations in [agent.js](agent.js). |
 | Provider layer | Call a configured model and normalize the response in [llm/generate.js](llm/generate.js). |
@@ -190,7 +206,7 @@ During development, Vite forwards requests under `/api` to Express and removes t
 
 | Method | Express route | Purpose |
 | --- | --- | --- |
-| GET | `/health` | Check that the API is running. |
+| GET | `/health` | Return the API status and backend version (commit SHA or `dev`). |
 | GET | `/conversation/:sessionId` | Load a conversation and any pending approval. |
 | POST | `/chat` | Submit a message and run the agent. |
 | POST | `/approval` | Resume the saved action for a session. |
@@ -198,7 +214,7 @@ During development, Vite forwards requests under `/api` to Express and removes t
 
 ## Database
 
-The backend connects to `mongodb://localhost:27017` and stores session state in the `conversations` collection of the `ai_agent` database. The sample shop data lives in `data/customers.json`, `data/orders.json`, `data/policies.json`, `data/products.json` and `data/tickets.json`. Creating a ticket or cancelling an eligible order changes the corresponding file.
+The backend reads `MONGODB_URI` and defaults to `mongodb://localhost:27017` for local development. It stores session state in the `conversations` collection of the `ai_agent` database. The sample shop data lives in `data/customers.json`, `data/orders.json`, `data/policies.json`, `data/products.json` and `data/tickets.json`. Ticket creation and approved cancellations require write access to the corresponding JSON files.
 
 [↑ Back to top](#shopassist-ai)
 
@@ -208,7 +224,7 @@ The backend connects to `mongodb://localhost:27017` and stores session state in 
 
 - React
 - Vite
-- React Markdown
+- React Markdown with `remark-gfm`
 - CSS
 
 ### Backend
@@ -235,7 +251,11 @@ The backend connects to `mongodb://localhost:27017` and stores session state in 
 - GitHub
 - WSL2
 - Linux
-- Docker
+- Docker Compose
+- GitHub Actions (CI/CD)
+- GitHub Container Registry
+- Render
+- MongoDB Atlas
 
 The agent itself is implemented without LangChain, CrewAI, AutoGen, or another agent framework.
 
@@ -244,7 +264,12 @@ The agent itself is implemented without LangChain, CrewAI, AutoGen, or another a
 ```text
 ai-customer-support-agent/
 │
+├── .github/workflows/ci.yml
+├── compose.yaml
+├── Dockerfile
 ├── client/
+│   ├── Dockerfile
+│   ├── nginx.conf
 │   ├── src/
 │   ├── package.json
 │   ├── vite.config.js
@@ -254,7 +279,7 @@ ai-customer-support-agent/
 │   ├── customers.json
 │   ├── orders.json
 │   ├── policies.json
-│   ├── policyEmbeddings.json  # generated locally
+│   ├── policyEmbeddings.json  # committed index included in the backend image
 │   ├── products.json
 │   └── tickets.json
 │
@@ -352,7 +377,7 @@ LLM_PROVIDER_TIMEOUT_MS=30000
 
 ## Start MongoDB
 
-The backend expects MongoDB on `localhost:27017`. If your local instance is already listening there, skip to [policy embeddings](#generate-policy-embeddings).
+By default, the standalone backend expects MongoDB on `localhost:27017`. If your local instance is already listening there, skip to [policy embeddings](#generate-policy-embeddings).
 
 If you use Docker, check for existing containers first.
 
@@ -374,7 +399,7 @@ docker run -d \
 
 ## Generate Policy Embeddings
 
-Run the indexer from the repository root before the first policy search and whenever `data/policies.json` changes. It uses `GEMINI_API_KEY` and may incur API charges.
+The repository and backend image include the policy index. Run the indexer from the repository root if the index is missing or you change the policies or embedding model. Both indexing and live policy searches use `GEMINI_API_KEY` and may incur API charges.
 
 ```bash
 node rag/indexDocuments.js
@@ -461,10 +486,11 @@ Use synthetic data for demonstrations. Review the [approval flow](#human-approva
 
 ## Current Limitations
 
-- This learning prototype runs locally. It has no production deployment, authentication or role-based access control. The API cannot verify who approves a pending action.
-- Shop records are sample JSON files. Gemini generates policy embeddings for a local JSON index. The evaluation covers only six questions.
+- This public demo runs on free-tier hosting with sample data. It has no authentication or role-based access control, so the API cannot verify who approves a pending action. Each IP address can send 20 chat requests and 30 approval or rejection requests per 15 minutes.
+- The Docker image runs as a non-root user. Ticket creation and order cancellation can fail if the sample JSON files are read-only for that user. Changes to these files do not survive container replacement.
+- The retrieval evaluation covers only six questions.
 - Live chat depends on provider availability and valid credentials. A running MongoDB instance is required for the web app.
-- Request, tool and provider timing logs stay local. There is no retained trace dashboard or production monitoring service. The project uses the Node.js test runner and structured logs without Promptfoo or Langfuse.
+- Render captures backend logs and GitHub Actions records build and deployment logs. There is no retained trace dashboard or production monitoring service.
 - The recording shows three browser workflows. The offline suite does not exercise the browser, a live database or live model providers end to end.
 
 ## Future Improvements
@@ -472,8 +498,8 @@ Use synthetic data for demonstrations. Review the [approval flow](#human-approva
 1. Authenticate users and restrict approvals by role.
 2. Move sample business data to a production database and evaluate vector storage for larger policy collections.
 3. Expand retrieval evaluation and automate end-to-end browser tests.
-4. Add a tracing dashboard if local logs prove insufficient, then measure support costs and business outcomes.
-5. Prepare a production deployment and integrate real e-commerce platforms.
+4. Add a tracing dashboard if the existing logs prove insufficient, then measure support costs and business outcomes.
+5. Integrate Shopify or WooCommerce through the existing tool interface.
 6. Extend approval workflows to other sensitive actions and explore additional customer support and sales scenarios.
 
 ## Learning Objectives
