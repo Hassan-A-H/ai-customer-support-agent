@@ -90,3 +90,31 @@ jobs:
           tags: |
             ghcr.io/hassan-a-h/shopassist-frontend:latest
             ghcr.io/hassan-a-h/shopassist-frontend:${{ github.sha }}
+
+  # CD Step 3d: after publishing, tell Render to deploy the exact image
+  # built from this commit (SHA tag), then verify /health.
+  deploy:
+    name: Deploy backend to Render
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Trigger Render deploy of this commit's image
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          curl -fsS "${RENDER_DEPLOY_HOOK}&imgURL=ghcr.io/hassan-a-h/shopassist-backend:${{ github.sha }}"
+
+      - name: Verify backend health
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS https://shopassist-backend-uaod.onrender.com/health; then
+              echo "Backend healthy."
+              exit 0
+            fi
+            echo "Waiting for backend... ($i/30)"
+            sleep 10
+          done
+          echo "Backend did not become healthy in time."
+          exit 1
